@@ -1,4 +1,4 @@
-# Ultimate Trip Logger (iOS) — phases 1-11 (v11.0)
+# Ultimate Trip Logger (iOS) — phases 1-12 (v12.0)
 
 SwiftUI, iOS 15+ (iPhone 8). Suivi GPS, arrêts (recharge/repas/autre), frontières, historique, carte du parcours, récap quotidien, profil d'altitude, lieux à proximité aux arrêts, export CSV, PDF et Google Sheets.
 

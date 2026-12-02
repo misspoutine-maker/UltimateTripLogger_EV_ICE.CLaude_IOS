@@ -99,6 +99,7 @@ struct LabeledField: View {
     let placeholder: String
     @Binding var text: String
     var keyboard: UIKeyboardType = .default
+    var plain: Bool = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -108,7 +109,8 @@ struct LabeledField: View {
             TextField(placeholder, text: $text)
                 .keyboardType(keyboard)
                 .textFieldStyle(.roundedBorder)
-                .autocapitalization(keyboard == .emailAddress ? .none : .sentences)
+                .autocapitalization((keyboard == .emailAddress || plain) ? .none : .sentences)
+                .disableAutocorrection(plain)
         }
     }
 }

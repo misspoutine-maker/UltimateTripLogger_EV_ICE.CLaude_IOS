@@ -264,12 +264,14 @@ struct SettingsSheet: View {
     @AppStorage("lang") private var lang = "auto"
     @AppStorage("vehicle") private var vehicle = "ev"
     @AppStorage("units") private var units = "metric"
+    @AppStorage("afdcKey") private var afdcKey = ""
     @Environment(\.presentationMode) var presentation
 
     var body: some View {
         NavigationView {
             ZStack {
                 Theme.background.ignoresSafeArea()
+                ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(tr("Type de véhicule")).font(.caption).foregroundColor(Theme.textSecondary)
@@ -294,6 +296,12 @@ struct SettingsSheet: View {
                         }
                         .pickerStyle(SegmentedPickerStyle())
                     }
+                    VStack(alignment: .leading, spacing: 4) {
+                        LabeledField(label: tr("Clé API AFDC (bornes de recharge)"), placeholder: tr("Coller la clé ici"), text: $afdcKey, plain: true)
+                        Text(tr("Stockée seulement sur cet iPhone."))
+                            .font(.system(size: 11))
+                            .foregroundColor(Theme.textSecondary)
+                    }
                     VStack(alignment: .leading, spacing: 6) {
                         Text(tr("Langue")).font(.caption).foregroundColor(Theme.textSecondary)
                         Picker("", selection: $lang) {
@@ -310,6 +318,7 @@ struct SettingsSheet: View {
                         .frame(maxWidth: .infinity)
                 }
                 .padding(16)
+                }
             }
             .navigationTitle(tr("Réglages"))
             .navigationBarTitleDisplayMode(.inline)
@@ -379,12 +388,65 @@ struct EndStopSheet: View {
     @State private var endSoc = ""
     @State private var notes = ""
     @State private var pois: [Poi] = []
+    @State private var afdc: [AfdcStation] = []
+    @State private var afdcFailed = false
 
     private var isCharging: Bool { t.activeStop?.isCharging ?? false }
     private var isRefuel: Bool { t.activeStop?.isRefuel ?? false }
 
     private var placeholderPlace: String {
         return t.city == TrackingManager.placeholderCity ? tr("Détection GPS…") : t.city
+    }
+
+    private func loadSuggestions() {
+        let c = t.currentCoordinate
+        let type = t.activeStop
+        if (type?.isCharging ?? false) && AfdcClient.hasKey {
+            AfdcClient.nearest(lat: c.0, lng: c.1) { result in
+                if let r = result, !r.isEmpty {
+                    afdc = r
+                } else {
+                    afdcFailed = true
+                    PoiFinder.find(lat: c.0, lng: c.1, type: type) { pois = $0 }
+                }
+            }
+        } else {
+            PoiFinder.find(lat: c.0, lng: c.1, type: type) { pois = $0 }
+        }
+    }
+
+    private var afdcList: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(tr("Bornes à proximité (AFDC)"))
+                .font(.caption)
+                .foregroundColor(Theme.textSecondary)
+            ForEach(afdc) { st in
+                Button {
+                    place = st.name
+                    network = st.network
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(st.name)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(Theme.textPrimary)
+                                .multilineTextAlignment(.leading)
+                            Text(st.detail)
+                                .font(.system(size: 11))
+                                .foregroundColor(Theme.textSecondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                        Spacer()
+                        if place == st.name {
+                            Image(systemName: "checkmark.circle.fill").foregroundColor(Theme.green)
+                        }
+                    }
+                    .padding(10)
+                    .background(Theme.surface)
+                    .cornerRadius(10)
+                }
+            }
+        }
     }
 
     private var poiList: some View {
@@ -425,6 +487,12 @@ struct EndStopSheet: View {
                 ScrollView {
                     VStack(spacing: 14) {
                         LabeledField(label: tr("Lieu"), placeholder: placeholderPlace, text: $place)
+                        if !afdc.isEmpty { afdcList }
+                        if afdcFailed {
+                            Text(tr("Bornes AFDC indisponibles — suggestions Apple affichées"))
+                                .font(.system(size: 11))
+                                .foregroundColor(Theme.textSecondary)
+                        }
                         if !pois.isEmpty { poiList }
                         LabeledField(label: tr("Coût ($)"), placeholder: tr("0"), text: $cost, keyboard: .decimalPad)
                         if isCharging {
@@ -466,8 +534,7 @@ struct EndStopSheet: View {
             }
             .onAppear {
                 startSoc = t.activeStopStartSoc.map { "\($0)" } ?? ""
-                let c = t.currentCoordinate
-                PoiFinder.find(lat: c.0, lng: c.1, type: t.activeStop) { pois = $0 }
+                loadSuggestions()
             }
             .navigationTitle(t.activeStop?.label ?? tr("Arrêt"))
             .navigationBarTitleDisplayMode(.inline)
